@@ -1,0 +1,60 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: rikkeipay-assistant
+
+  ai:
+    openai:
+      api-key: ${OPEN_ROUTER_API_KEY:sk-or-v1-dummy-key-for-tracing-demo}
+      base-url: ${OPEN_ROUTER_BASED_URL:https://openrouter.ai/api/v1}
+      chat:
+        options:
+          model: ${OPEN_ROUTER_MODEL:openai/gpt-4o-mini}
+          temperature: 0.3
+
+    chat:
+      observations:
+        enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+  endpoint:
+    health:
+      show-details: always
+
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:3000/api/public/otel/v1/traces}
+
+          headers:
+            Authorization: ${LANGFUSE_OTEL_AUTHORIZATION:Basic cGstbGYtNjJhMDRhMDctM2E0Ni00MzA5LWEzNmQtZTQ3NWRiN2VlOGU1OnNrLWxmLWNmNzM4YmM1LTRiYmMtNDk0ZC04NDQ3LWNkZTU4MDdkYzVjMw==}
+            x-langfuse-ingestion-version: "4"
+
+        max-queue-size: ${OTEL_BSP_MAX_QUEUE_SIZE:2048}
+        schedule-delay: ${OTEL_BSP_SCHEDULE_DELAY:5s}
+        max-batch-size: ${OTEL_BSP_MAX_BATCH_SIZE:512}
+        timeout: ${OTEL_BSP_EXPORT_TIMEOUT:30s}
+
+langfuse:
+  host: ${LANGFUSE_HOST:http://localhost:3000}
+  public-key: ${LANGFUSE_PUBLIC_KEY:pk-lf-62a04a07-3a46-4309-a36d-e475db7ee8e5}
+  secret-key: ${LANGFUSE_SECRET_KEY:sk-lf-cf738bc5-4bbc-494d-8447-cde5807dc5c3}
+
+logging:
+  level:
+    root: INFO
+    org.example.ex_01: DEBUG
+    io.opentelemetry: INFO
+    org.springframework.ai: INFO

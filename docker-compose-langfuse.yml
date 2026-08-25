@@ -1,0 +1,97 @@
+services:
+  # 1. PostgreSQL - Metadata Database (Users, Projects, API Keys, Prompts, Sessions)
+  postgres:
+    image: postgres:16-alpine
+    container_name: langfuse-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: langfuse
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - langfuse-network
+
+  # 2. ClickHouse - High Volume Telemetry Data (Traces, Spans, Observations, Metrics)
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.3-alpine
+    container_name: langfuse-clickhouse
+    restart: always
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    ports:
+      - "8123:8123" # HTTP API
+      - "9000:9000" # Native TCP
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - langfuse-network
+
+  # 3. Langfuse Server / Web - UI, Ingestion Engine & OpenTelemetry (OTLP) Collector
+  langfuse-server:
+    image: langfuse/langfuse:3
+    container_name: langfuse-server
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      # Database Connections
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/langfuse"
+      CLICKHOUSE_URL: "http://clickhouse:clickhouse@clickhouse:8123"
+      CLICKHOUSE_MIGRATION_URL: "clickhouse://clickhouse:clickhouse@clickhouse:9000"
+      
+      # Authentication & Encryption Secrets
+      NEXTAUTH_URL: "http://localhost:3000"
+      NEXTAUTH_SECRET: "mysecretkeyfornextauth1234567890"
+      SALT: "mysaltforpasswordhashing1234567890"
+      ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      
+      # Feature Flags & Server Config
+      TELEMETRY_ENABLED: "true"
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "true"
+      PORT: "3000"
+      
+      # Auto-provision Default Admin & RikkeiPay Assistant Project
+      LANGFUSE_INIT_ORG_ID: "org_rikkei"
+      LANGFUSE_INIT_ORG_NAME: "Rikkei Corporation"
+      LANGFUSE_INIT_PROJECT_ID: "project_rikkeipay"
+      LANGFUSE_INIT_PROJECT_NAME: "RikkeiPay Assistant"
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: "pk-lf-62a04a07-3a46-4309-a36d-e475db7ee8e5"
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: "sk-lf-cf738bc5-4bbc-494d-8447-cde5807dc5c3"
+      LANGFUSE_INIT_USER_EMAIL: "admin@rikkeipay.com"
+      LANGFUSE_INIT_USER_PASSWORD: "Admin@123456"
+      LANGFUSE_INIT_USER_NAME: "Admin RikkeiPay"
+    networks:
+      - langfuse-network
+
+volumes:
+  postgres_data:
+    driver: local
+  clickhouse_data:
+    driver: local
+
+networks:
+  langfuse-network:
+    driver: bridge
